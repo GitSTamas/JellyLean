@@ -104,7 +104,7 @@
             });
         }
 
-        return fetch(url, {
+        return Api.withTimeout(fetch(url, {
             method: method,
             headers: headers,
             body: payload,
@@ -116,7 +116,7 @@
                 if (!text) return null;
                 try { return JSON.parse(text); } catch (e) { return text; }
             });
-        });
+        }));
     }
 
     function results(payload) {

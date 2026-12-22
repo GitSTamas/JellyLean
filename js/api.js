@@ -126,6 +126,20 @@
         }
     }
 
+    /* A TV on Wi-Fi can reach a server that never answers; without a timeout
+       the promise never settles and the screen stays blank forever. Tizen 3.0
+       (Chromium 47) has no AbortController, so the timer itself must reject. */
+    function withTimeout(promise, controller) {
+        return new Promise(function (resolve, reject) {
+            var timer = setTimeout(function () {
+                reject(new ApiError(0, 'The server did not respond'));
+                if (controller) controller.abort();
+            }, REQUEST_TIMEOUT_MS);
+            promise.then(function (value) { clearTimeout(timer); resolve(value); },
+                function (error) { clearTimeout(timer); reject(error); });
+        });
+    }
+
     function request(method, path, body, params) {
         var target = url(path, params);
         var payload = (body === undefined || body === null) ? null : JSON.stringify(body);
@@ -134,14 +148,8 @@
             return xhrRequest(method, target, payload);
         }
 
-        /* A TV on Wi-Fi can reach a server that never answers; without a
-           timeout the promise never settles and the awaiting screen stays
-           blank forever. The XHR fallback already had this. */
         var controller = global.AbortController ? new global.AbortController() : null;
-        var timer = controller ? setTimeout(function () { controller.abort(); }, REQUEST_TIMEOUT_MS) : null;
-        function settle() { if (timer) { clearTimeout(timer); timer = null; } }
-
-        return fetch(target, {
+        return withTimeout(fetch(target, {
             method: method,
             headers: buildHeaders(payload !== null),
             body: payload,
@@ -153,16 +161,7 @@
                 if (!text) return null;
                 try { return JSON.parse(text); } catch (e) { return text; }
             });
-        }).then(function (result) {
-            settle();
-            return result;
-        }, function (error) {
-            settle();
-            if (controller && error && error.name === 'AbortError') {
-                throw new ApiError(0, 'The server did not respond');
-            }
-            throw error;
-        });
+        }), controller);
     }
 
     /* Old Tizen builds occasionally ship a stub fetch; XHR is the safety net. */
@@ -397,13 +396,14 @@
         get userId() { return state.userId; },
 
         headers: buildHeaders,
+        withTimeout: withTimeout,
 
         publicInfo: function (serverUrl) {
             var target = normalizeServerUrl(serverUrl) + '/System/Info/Public';
             /* The only request that cannot use `request()` (there is no base
                URL yet) was also the only one without the XHR fallback. */
             if (!global.fetch) return xhrRequest('GET', target);
-            return fetch(target, {
+            return withTimeout(fetch(target, {
                 headers: {
                     'Accept': 'application/json',
                     'X-Emby-Authorization': authHeader()
@@ -413,7 +413,7 @@
                     if (!r.ok) throw parseError(r.status, text);
                     return JSON.parse(text);
                 });
-            });
+            }));
         },
 
         /* ------------------------------------------------------------ auth */
