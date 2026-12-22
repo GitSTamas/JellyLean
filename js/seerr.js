@@ -104,19 +104,22 @@
             });
         }
 
-        return Api.withTimeout(fetch(url, {
-            method: method,
-            headers: headers,
-            body: payload,
-            credentials: 'include',
-            cache: 'no-store'
-        }).then(function (response) {
-            return response.text().then(function (text) {
-                if (!response.ok) throw fail(response.status, text);
-                if (!text) return null;
-                try { return JSON.parse(text); } catch (e) { return text; }
+        return Api.withTimeout(function (signal) {
+            return fetch(url, {
+                method: method,
+                headers: headers,
+                body: payload,
+                credentials: 'include',
+                cache: 'no-store',
+                signal: signal
+            }).then(function (response) {
+                return response.text().then(function (text) {
+                    if (!response.ok) throw fail(response.status, text);
+                    if (!text) return null;
+                    try { return JSON.parse(text); } catch (e) { return text; }
+                });
             });
-        }));
+        });
     }
 
     function results(payload) {

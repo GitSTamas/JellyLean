@@ -14,5 +14,18 @@ win.Api.configure({serverUrl:'http://x',token:'t',userId:'u'});
     assert.equal((await win.Api.currentUser()).Name,'a');assert(cleared>0);
     reply=Promise.resolve({ok:false,status:500,text:()=>Promise.resolve('{"Message":"no"}')});
     await assert.rejects(win.Api.currentUser(),e=>e.status===500&&e.message==='no');
-    console.log('PASS requests time out without AbortController');
+    // Where AbortController exists, giving up must also end the request itself,
+    // so a Seerr request sent again does not overlap the first one.
+    let signal=null;
+    win.AbortController=AbortController;
+    win.fetch=(url,options)=>{signal=options.signal;return new Promise(()=>{});};
+    win.Store={pref:(key,fallback)=>({seerrUrl:'http://s',seerrKey:'k'})[key]||fallback};
+    vm.runInNewContext(fs.readFileSync('js/seerr.js','utf8'),win);
+    for(const call of [()=>win.Api.currentUser(),()=>win.Api.publicInfo('http://x'),
+        ()=>win.Seerr.request({mediaType:'movie',mediaId:1})]){
+        signal=null;
+        const pending=call();assert(signal&&!signal.aborted);fire();
+        await assert.rejects(pending,/did not respond/);assert(signal.aborted);
+    }
+    console.log('PASS requests time out, and are aborted where AbortController exists');
 })();

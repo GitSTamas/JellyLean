@@ -128,8 +128,11 @@
 
     /* A TV on Wi-Fi can reach a server that never answers; without a timeout
        the promise never settles and the screen stays blank forever. Tizen 3.0
-       (Chromium 47) has no AbortController, so the timer itself must reject. */
-    function withTimeout(promise, controller) {
+       (Chromium 47) has no AbortController, so the timer itself must reject;
+       where there is one, `start` gets its signal so the request ends too. */
+    function withTimeout(start) {
+        var controller = global.AbortController ? new global.AbortController() : null;
+        var promise = start(controller ? controller.signal : undefined);
         return new Promise(function (resolve, reject) {
             var timer = setTimeout(function () {
                 reject(new ApiError(0, 'The server did not respond'));
@@ -148,20 +151,21 @@
             return xhrRequest(method, target, payload);
         }
 
-        var controller = global.AbortController ? new global.AbortController() : null;
-        return withTimeout(fetch(target, {
-            method: method,
-            headers: buildHeaders(payload !== null),
-            body: payload,
-            cache: 'no-store',
-            signal: controller ? controller.signal : undefined
-        }).then(function (response) {
-            return response.text().then(function (text) {
-                if (!response.ok) throw failure(response.status, text);
-                if (!text) return null;
-                try { return JSON.parse(text); } catch (e) { return text; }
+        return withTimeout(function (signal) {
+            return fetch(target, {
+                method: method,
+                headers: buildHeaders(payload !== null),
+                body: payload,
+                cache: 'no-store',
+                signal: signal
+            }).then(function (response) {
+                return response.text().then(function (text) {
+                    if (!response.ok) throw failure(response.status, text);
+                    if (!text) return null;
+                    try { return JSON.parse(text); } catch (e) { return text; }
+                });
             });
-        }), controller);
+        });
     }
 
     /* Old Tizen builds occasionally ship a stub fetch; XHR is the safety net. */
@@ -403,17 +407,20 @@
             /* The only request that cannot use `request()` (there is no base
                URL yet) was also the only one without the XHR fallback. */
             if (!global.fetch) return xhrRequest('GET', target);
-            return withTimeout(fetch(target, {
-                headers: {
-                    'Accept': 'application/json',
-                    'X-Emby-Authorization': authHeader()
-                }
-            }).then(function (r) {
-                return r.text().then(function (text) {
-                    if (!r.ok) throw parseError(r.status, text);
-                    return JSON.parse(text);
+            return withTimeout(function (signal) {
+                return fetch(target, {
+                    headers: {
+                        'Accept': 'application/json',
+                        'X-Emby-Authorization': authHeader()
+                    },
+                    signal: signal
+                }).then(function (r) {
+                    return r.text().then(function (text) {
+                        if (!r.ok) throw parseError(r.status, text);
+                        return JSON.parse(text);
+                    });
                 });
-            }));
+            });
         },
 
         /* ------------------------------------------------------------ auth */
