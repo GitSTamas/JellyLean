@@ -1,6 +1,15 @@
 Per-machine agent tooling is kept out of this repo; read `AGENTS.local.md` if it
 exists (gitignored).
 
+## Commit attribution
+
+- Commits and merges are attributed to the repository owner only: never add
+  `Co-Authored-By` trailers naming Claude, Claude Code or any other AI tool.
+- When squash-merging a pull request whose commits carry AI co-author trailers,
+  pass an explicit subject and body that strip them.
+- Dependabot version updates are intentionally disabled; do not re-add a
+  `.github/dependabot.yml`.
+
 ## Tizen / widget build & install (avoid guessing)
 
 - Build:
